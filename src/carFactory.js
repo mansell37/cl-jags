@@ -23,7 +23,7 @@ import * as THREE from 'three';
 const BLUEPRINTS = {
   'lancer-1993': {
     length: 4.26, width: 1.67, clearance: 0.22, wheelR: 0.29, archR: 0.36,
-    axleF: 1.28, axleR: -1.28, rim: 'steel',
+    axleF: 1.28, axleR: -1.28, rim: 'steel', trim: 0.62, antenna: true,
     silhouette: [
       [2.13, 0.45], [2.07, 0.72], [0.85, 0.82], [0.28, 1.36],
       [-0.75, 1.37], [-1.45, 0.92], [-2.08, 0.87], [-2.13, 0.50],
@@ -43,7 +43,7 @@ const BLUEPRINTS = {
 
   'corolla-1996': {
     length: 4.1, width: 1.69, clearance: 0.21, wheelR: 0.29, archR: 0.37,
-    axleF: 1.23, axleR: -1.23, rim: 'steel',
+    axleF: 1.23, axleR: -1.23, rim: 'steel', trim: 0.58, antenna: true, rearWiper: true,
     silhouette: [
       [2.05, 0.48], [1.96, 0.66], [0.9, 0.82], [0.28, 1.33],
       [-0.85, 1.36], [-1.58, 1.25], [-1.95, 0.74], [-2.05, 0.48],
@@ -63,7 +63,7 @@ const BLUEPRINTS = {
 
   'legacy-2002': {
     length: 4.68, width: 1.7, clearance: 0.19, wheelR: 0.3, archR: 0.38,
-    axleF: 1.42, axleR: -1.42, rim: 'alloy', rails: true,
+    axleF: 1.42, axleR: -1.42, rim: 'alloy', rails: true, trim: 0.68, rearWiper: true, spoiler: true,
     silhouette: [
       [2.34, 0.47], [2.27, 0.72], [0.95, 0.86], [0.28, 1.36],
       [-1.75, 1.36], [-2.20, 0.96], [-2.34, 0.52],
@@ -84,7 +84,7 @@ const BLUEPRINTS = {
 
   'legacy-30r-2005': {
     length: 4.73, width: 1.73, clearance: 0.19, wheelR: 0.31, archR: 0.39,
-    axleF: 1.44, axleR: -1.44, rim: 'alloy', rails: true,
+    axleF: 1.44, axleR: -1.44, rim: 'alloy', rails: true, trim: 0.7, rearWiper: true, spoiler: true,
     silhouette: [
       [2.36, 0.5], [2.29, 0.74], [1.0, 0.88], [0.22, 1.38],
       [-1.80, 1.36], [-2.26, 1.0], [-2.36, 0.55],
@@ -105,7 +105,7 @@ const BLUEPRINTS = {
 
   'xv-2016': {
     length: 4.45, width: 1.78, clearance: 0.32, wheelR: 0.33, archR: 0.43,
-    axleF: 1.32, axleR: -1.32, rim: 'alloy', cladding: true,
+    axleF: 1.32, axleR: -1.32, rim: 'alloy', cladding: true, rearWiper: true, spoiler: true,
     silhouette: [
       [2.22, 0.58], [2.14, 0.88], [0.9, 1.0], [0.25, 1.47],
       [-1.05, 1.5], [-1.72, 1.42], [-2.08, 0.98], [-2.22, 0.64],
@@ -126,7 +126,7 @@ const BLUEPRINTS = {
 
   'outback-2025': {
     length: 4.87, width: 1.85, clearance: 0.3, wheelR: 0.34, archR: 0.44,
-    axleF: 1.45, axleR: -1.45, rim: 'alloy', cladding: true,
+    axleF: 1.45, axleR: -1.45, rim: 'alloy', cladding: true, rearWiper: true, spoiler: true,
     silhouette: [
       [2.43, 0.58], [2.35, 0.9], [1.05, 1.02], [0.3, 1.52],
       [-1.68, 1.52], [-2.24, 1.06], [-2.43, 0.65],
@@ -156,9 +156,69 @@ const BODY_FALLBACK = {
 // Shared materials / colours
 // ---------------------------------------------------------------------------
 const CLAD = '#2b2d2f';
-const glassMat = new THREE.MeshStandardMaterial({
-  color: 0x0a141d, roughness: 0.14, metalness: 0.55,
-});
+const wheelWellMat = new THREE.MeshStandardMaterial({ color: 0x0b0c0d, roughness: 1 });
+
+// Windscreen / rear glass textures: tint band, highlight streak, wipers,
+// rear-window defroster lines. Shared across cars.
+const glassTexCache = {};
+function makeGlassTexture(kind, wiper) {
+  const key = `${kind}-${wiper}`;
+  if (glassTexCache[key]) return glassTexCache[key];
+  const W = 512;
+  const H = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#060b10');
+  g.addColorStop(0.35, '#12212e');
+  g.addColorStop(1, '#1a2c3b');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  // Diagonal reflection streak
+  ctx.fillStyle = 'rgba(220,235,245,0.07)';
+  ctx.beginPath();
+  ctx.moveTo(W * 0.15, 0);
+  ctx.lineTo(W * 0.35, 0);
+  ctx.lineTo(W * 0.1, H);
+  ctx.lineTo(W * -0.1, H);
+  ctx.closePath();
+  ctx.fill();
+  if (kind === 'front') {
+    // Top tint band + interior mirror
+    ctx.fillStyle = 'rgba(2,4,6,0.55)';
+    ctx.fillRect(0, 0, W, H * 0.14);
+    ctx.fillStyle = '#05080b';
+    ctx.fillRect(W / 2 - 22, H * 0.08, 44, 18);
+  } else {
+    // Defroster lines
+    ctx.strokeStyle = 'rgba(150,90,60,0.28)';
+    ctx.lineWidth = 2;
+    for (let y = H * 0.2; y < H * 0.85; y += H * 0.09) {
+      ctx.beginPath();
+      ctx.moveTo(W * 0.06, y);
+      ctx.lineTo(W * 0.94, y);
+      ctx.stroke();
+    }
+  }
+  if (wiper) {
+    ctx.strokeStyle = '#04070a';
+    ctx.lineWidth = 5;
+    const n = kind === 'front' ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      const px = kind === 'front' ? W * (0.3 + i * 0.34) : W * 0.5;
+      ctx.beginPath();
+      ctx.arc(px, H * 1.05, H * 0.28, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+    }
+  }
+  const tex = canvasTexture(canvas);
+  glassTexCache[key] = new THREE.MeshStandardMaterial({
+    map: tex, roughness: 0.14, metalness: 0.5,
+  });
+  return glassTexCache[key];
+}
 const tyreMat = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.95 });
 const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8dcdf, roughness: 0.15, metalness: 1.0 });
 const claddingMat = new THREE.MeshStandardMaterial({ color: 0x2b2d2f, roughness: 0.85 });
@@ -193,7 +253,29 @@ function buildBodyShape(bp) {
     shape.absarc(axle, 0, bp.archR, Math.PI, 0, true);
   }
   shape.lineTo(zF, 0);
-  for (const [z, h] of bp.silhouette) shape.lineTo(z, h - bp.clearance);
+
+  // Silhouette with filleted corners: at each interior vertex, come in short
+  // along both edges and turn through a quadratic curve. Bumper-top corners
+  // (first/last) stay crisp so the fascia quads still sit flush.
+  const pts = bp.silhouette.map(([z, h]) => [z, h - bp.clearance]);
+  const outline = [[zF, 0], ...pts, [zR, 0]];
+  for (let i = 1; i < outline.length - 1; i++) {
+    const [vz, vy] = outline[i];
+    if (i === 1 || i === outline.length - 2) {
+      shape.lineTo(vz, vy);
+      continue;
+    }
+    // Smaller fillet next to the fascia quads so they stay flush
+    const r = (i === 2 || i === outline.length - 3) ? 0.04 : 0.1;
+    const [pz, py] = outline[i - 1];
+    const [nz, ny] = outline[i + 1];
+    const dp = Math.hypot(pz - vz, py - vy);
+    const dn = Math.hypot(nz - vz, ny - vy);
+    const tp = Math.min(r, dp * 0.4) / dp;
+    const tn = Math.min(r, dn * 0.4) / dn;
+    shape.lineTo(vz + (pz - vz) * tp, vy + (py - vy) * tp);
+    shape.quadraticCurveTo(vz, vy, vz + (nz - vz) * tn, vy + (ny - vy) * tn);
+  }
   shape.closePath();
   return shape;
 }
@@ -246,7 +328,7 @@ function makeSideTexture(bp, colorHex) {
     ctx.fillStyle = g;
     ctx.fill();
     ctx.strokeStyle = '#0a0d10';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 5;
     ctx.stroke();
   }
 
@@ -266,6 +348,34 @@ function makeSideTexture(bp, colorHex) {
     const y = Y(bp.belt - 0.06);
     ctx.fillRect(X(z) - 14, y, 28, 7);
   }
+
+  // Body-side trim strip (90s rub strips)
+  if (bp.trim) {
+    ctx.fillStyle = 'rgba(10,10,12,0.8)';
+    ctx.fillRect(0, Y(bp.trim), W, Math.max(4, PH * 0.02));
+  }
+
+  // Grey bumper end caps wrapping around from the fascias
+  const hBumpF = bp.silhouette[0][1];
+  const hBumpR = bp.silhouette[bp.silhouette.length - 1][1];
+  if (bp.front.bumper === 'grey') {
+    ctx.fillStyle = '#8f9296';
+    ctx.fillRect(X(bp.length / 2 - 0.22), Y(hBumpF + 0.02), W, PH);
+    ctx.fillRect(0, Y(hBumpR + 0.02), X(-bp.length / 2 + 0.24), PH);
+    ctx.fillStyle = '#2a2a2a';
+    ctx.fillRect(X(bp.length / 2 - 0.22), Y(hBumpF - 0.01), W, Math.max(5, PH * 0.026));
+    ctx.fillRect(0, Y(hBumpR - 0.01), X(-bp.length / 2 + 0.24), Math.max(5, PH * 0.026));
+  }
+
+  // Wraparound lamps at fascia-light height: indicator front, taillight rear
+  const modern = !['rect', 'oval'].includes(bp.front.lights);
+  const hLampF = bp.silhouette[1][1] - 0.055;
+  const hLampR = bp.silhouette[bp.silhouette.length - 2][1] - 0.055;
+  const lampH = (0.09 / (H)) * PH;
+  ctx.fillStyle = modern ? '#aeb9c2' : '#d78a2c';
+  ctx.fillRect(X(bp.length / 2 - 0.14), Y(hLampF), W, lampH * (modern ? 0.7 : 1));
+  ctx.fillStyle = '#8c1016';
+  ctx.fillRect(0, Y(hLampR), X(-bp.length / 2 + 0.16), lampH);
 
   // Rocker shadow
   if (!bp.cladding) {
@@ -379,7 +489,7 @@ function makeFrontTexture(bp, colorHex, plateText) {
       ctx.fillStyle = lampGrad(x, W * 0.23);
       ctx.fillRect(x, lightY - 26, W * 0.23, 62);
       ctx.strokeStyle = '#222';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 5;
       ctx.strokeRect(x, lightY - 26, W * 0.23, 62);
       ctx.fillStyle = '#e2952f'; // indicator corner
       ctx.fillRect(s > 0 ? x + W * 0.23 - 26 : x, lightY - 26, 26, 62);
@@ -393,7 +503,7 @@ function makeFrontTexture(bp, colorHex, plateText) {
       ctx.fillStyle = lampGrad(-W * 0.1, W * 0.2);
       ctx.fill();
       ctx.strokeStyle = '#222';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 5;
       ctx.stroke();
       ctx.restore();
     }
@@ -410,7 +520,7 @@ function makeFrontTexture(bp, colorHex, plateText) {
       ctx.fillStyle = lampGrad(-W * 0.12, W * 0.24);
       ctx.fill();
       ctx.strokeStyle = '#222';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 5;
       ctx.stroke();
       ctx.strokeStyle = 'rgba(40,40,40,0.6)'; // quad split line
       ctx.beginPath();
@@ -434,7 +544,7 @@ function makeFrontTexture(bp, colorHex, plateText) {
       ctx.fillStyle = lampGrad(-W * 0.13, W * 0.26);
       ctx.fill();
       ctx.strokeStyle = '#1a1a1a';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 5;
       ctx.stroke();
       ctx.restore();
     }
@@ -446,7 +556,7 @@ function makeFrontTexture(bp, colorHex, plateText) {
     ctx.fillStyle = '#17181a';
     ctx.fillRect(W * 0.315, gy - 22, W * 0.37, 50);
     ctx.strokeStyle = '#9aa0a6';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 5;
     for (let i = 0; i < 3; i++) {
       ctx.beginPath();
       ctx.moveTo(W * 0.32, gy - 12 + i * 16);
@@ -546,7 +656,7 @@ function makeRearTexture(bp, colorHex, plateText) {
     ctx.fillStyle = lampFill(W * 0.09, W * 0.82);
     ctx.fillRect(W * 0.09, ly - 28, W * 0.82, 60);
     ctx.strokeStyle = '#1c1c1c';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 5;
     ctx.strokeRect(W * 0.09, ly - 28, W * 0.82, 60);
     ctx.fillStyle = '#d78a2c';
     ctx.fillRect(W * 0.09, ly - 28, 40, 60);
@@ -560,7 +670,7 @@ function makeRearTexture(bp, colorHex, plateText) {
       ctx.fillStyle = lampFill(x, W * 0.15);
       ctx.fillRect(x, ly - 34, W * 0.15, 84);
       ctx.strokeStyle = '#1c1c1c';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 5;
       ctx.strokeRect(x, ly - 34, W * 0.15, 84);
       ctx.fillStyle = '#d78a2c';
       ctx.fillRect(x, ly + 18, W * 0.15, 24);
@@ -571,7 +681,7 @@ function makeRearTexture(bp, colorHex, plateText) {
       ctx.fillStyle = lampFill(x, W * 0.12);
       ctx.fillRect(x, ly - 34, W * 0.12, 100);
       ctx.strokeStyle = '#1c1c1c';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 5;
       ctx.strokeRect(x, ly - 34, W * 0.12, 100);
       ctx.fillStyle = '#e6e8ea';
       ctx.fillRect(x + (s > 0 ? 0 : W * 0.06), ly + 30, W * 0.06, 36);
@@ -592,7 +702,7 @@ function makeRearTexture(bp, colorHex, plateText) {
       ctx.fillStyle = lampFill(-W * 0.12, W * 0.24);
       ctx.fill();
       ctx.strokeStyle = '#1a1a1a';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 5;
       ctx.stroke();
       ctx.restore();
     }
@@ -660,15 +770,18 @@ function getRimTexture(kind) {
   return rimTextures[kind];
 }
 
-function addWheel(group, bp, x, z) {
+function addWheel(group, bp, x, z, steer = 0) {
+  const wheel = new THREE.Group();
+  wheel.position.set(x, bp.wheelR, z);
+  wheel.rotation.y = steer;
+
   const tyre = new THREE.Mesh(
     new THREE.CylinderGeometry(bp.wheelR, bp.wheelR, 0.24, 24),
     tyreMat,
   );
   tyre.rotation.z = Math.PI / 2;
-  tyre.position.set(x, bp.wheelR, z);
   tyre.castShadow = true;
-  group.add(tyre);
+  wheel.add(tyre);
 
   const face = new THREE.Mesh(
     new THREE.CircleGeometry(bp.wheelR * 0.72, 24),
@@ -677,8 +790,10 @@ function addWheel(group, bp, x, z) {
     }),
   );
   face.rotation.y = x > 0 ? Math.PI / 2 : -Math.PI / 2;
-  face.position.set(x + (x > 0 ? 0.125 : -0.125), bp.wheelR, z);
-  group.add(face);
+  face.position.x = x > 0 ? 0.125 : -0.125;
+  wheel.add(face);
+
+  group.add(wheel);
 }
 
 // ---------------------------------------------------------------------------
@@ -757,9 +872,15 @@ export function buildCar(car) {
   body.receiveShadow = true;
   group.add(body);
 
-  // Windscreen + rear glass
-  group.add(segmentQuad(bp, bp.windscreen[0], bp.windscreen[1], bp.width * 0.86, glassMat, 1));
-  group.add(segmentQuad(bp, bp.rearGlass[0], bp.rearGlass[1], bp.width * 0.86, glassMat, -1));
+  // Windscreen + rear glass (textured: tint, wipers, defroster lines)
+  group.add(segmentQuad(
+    bp, bp.windscreen[0], bp.windscreen[1], bp.width * 0.86,
+    makeGlassTexture('front', true), 1,
+  ));
+  group.add(segmentQuad(
+    bp, bp.rearGlass[0], bp.rearGlass[1], bp.width * 0.86,
+    makeGlassTexture('rear', !!bp.rearWiper), -1,
+  ));
 
   // Front / rear fascias draped over the nose and tail profile segments
   const sil = bp.silhouette;
@@ -774,10 +895,21 @@ export function buildCar(car) {
     bp.width * 0.97, makeRearTexture(bp, car.colorHex, plateText), -1,
   );
 
-  // Wheels
+  // Dark wheel-well filler so you can't see through the arch cutouts
+  for (const axle of [bp.axleF, bp.axleR]) {
+    const well = new THREE.Mesh(
+      new THREE.CylinderGeometry(bp.archR - 0.01, bp.archR - 0.01, bp.width * 0.86, 16),
+      wheelWellMat,
+    );
+    well.rotation.z = Math.PI / 2;
+    well.position.set(0, bp.clearance, axle);
+    group.add(well);
+  }
+
+  // Wheels — fronts turned slightly for a showroom pose
   const wx = bp.width / 2 - 0.12;
-  addWheel(group, bp, wx, bp.axleF);
-  addWheel(group, bp, -wx, bp.axleF);
+  addWheel(group, bp, wx, bp.axleF, 0.16);
+  addWheel(group, bp, -wx, bp.axleF, 0.16);
   addWheel(group, bp, wx, bp.axleR);
   addWheel(group, bp, -wx, bp.axleR);
 
@@ -817,6 +949,30 @@ export function buildCar(car) {
       bar.position.set(0, roofH + 0.1, railZ + s * railLen * 0.32);
       group.add(bar);
     }
+  }
+
+  // Tail spoiler at the top of the rear glass (wagons / crossovers)
+  if (bp.spoiler) {
+    const [spZ, spH] = bp.rearGlass[0];
+    const spoiler = new THREE.Mesh(new THREE.BoxGeometry(bp.width * 0.78, 0.045, 0.3), paintMat);
+    spoiler.position.set(0, spH + 0.02, spZ - 0.08);
+    spoiler.rotation.x = -0.12;
+    group.add(spoiler);
+  }
+
+  // Whip antenna on the front wing (90s cars)
+  if (bp.antenna) {
+    const antenna = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.006, 0.006, 0.55, 6),
+      claddingMat,
+    );
+    antenna.position.set(
+      bp.width / 2 - 0.12,
+      bp.silhouette[2][1] + 0.24,
+      bp.windscreen[1][0] + 0.18,
+    );
+    antenna.rotation.x = -0.22;
+    group.add(antenna);
   }
 
   group.userData.car = car;
