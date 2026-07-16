@@ -25,6 +25,26 @@ model, colour, body type (`sedan`, `hatch`, `wagon`, `crossover`, `outback`),
 engine details, a few facts, and an optional personal story. The garage lays
 itself out automatically.
 
+The six current cars each have a hand-tuned blueprint in
+[src/carFactory.js](src/carFactory.js) (silhouette, windows, grille/light
+styles); new cars fall back to the closest blueprint for their body type.
+
+## Using real 3D models
+
+Any car can swap its procedural model for a real one: download a `.glb`
+(e.g. a Creative Commons model from sketchfab.com — downloads need a free
+account), drop it in `public/models/`, and set on the car entry:
+
+```js
+modelFile: 'legacy-bp-wagon.glb',
+modelRotationY: Math.PI / 2, // rotate so the nose faces +Z, if needed
+```
+
+The model is auto-scaled to the car's real length and sat on the floor;
+`modelScale` and `modelYOffset` fine-tune it. If the file is missing or fails
+to load, the procedural car stays. Keep the licence attribution (author +
+model URL) in the car's entry as a comment.
+
 ## Running locally
 
 ```sh

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CARS } from './cars.js';
 import { buildCar } from './carFactory.js';
@@ -32,11 +33,46 @@ camera.rotation.y = Math.PI; // face down the hall toward the cars
 // ---------- World ----------
 buildGarage(scene, CARS.length);
 
+// Each bay gets the procedural car; if the car has a downloaded 3D model
+// (car.modelFile in public/models/), it replaces the procedural one when it
+// loads — auto-scaled to the car's real length and sat on the floor.
+const gltfLoader = new GLTFLoader();
 const bays = [];
 CARS.forEach((car, i) => {
   const carGroup = buildCar(car);
   const bay = buildBay(scene, i, car, carGroup);
   bays.push({ car, ...bay });
+
+  if (car.modelFile) {
+    gltfLoader.load(
+      `models/${car.modelFile}`,
+      (gltf) => {
+        const model = gltf.scene;
+        model.rotation.y = car.modelRotationY ?? 0;
+        model.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(model);
+        const size = box.getSize(new THREE.Vector3());
+        const targetLen = carGroup.userData.length;
+        const s = (car.modelScale ?? 1) * (targetLen / Math.max(size.x, size.z));
+        model.scale.setScalar(s);
+        model.position.y = -box.min.y * s + (car.modelYOffset ?? 0);
+        model.position.x = -((box.min.x + box.max.x) / 2) * s;
+        model.position.z = -((box.min.z + box.max.z) / 2) * s;
+        model.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+          }
+        });
+        carGroup.clear();
+        carGroup.add(model);
+      },
+      undefined,
+      () => {
+        console.warn(`Model for ${car.id} failed to load; keeping procedural car.`);
+      },
+    );
+  }
 });
 
 // ---------- Controls ----------
@@ -247,7 +283,7 @@ function updateInfoCard() {
   }
 }
 
-window.__garage = { camera, bays }; // console debugging handle
+window.__garage = { camera, bays, scene }; // console debugging handle
 
 // ---------- Loop ----------
 const clock = new THREE.Clock();

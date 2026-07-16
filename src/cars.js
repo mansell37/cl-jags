@@ -2,7 +2,14 @@
 // keep them in the order they should appear along the timeline.
 //
 // bodyType: 'sedan' | 'hatch' | 'wagon' | 'crossover' | 'outback'
+//   (used to pick a fallback shape for cars without their own blueprint
+//   in carFactory.js — the six cars below each have a custom blueprint)
 // story: personal anecdote, shown on the info card when not empty.
+//
+// Optional real 3D model (replaces the procedural car when present):
+//   modelFile: 'file.glb' placed in public/models/
+//   modelRotationY: radians to rotate so the car faces +Z (its nose forward)
+//   modelScale / modelYOffset: fine-tuning multiplier / lift if needed
 
 export const CARS = [
   {
